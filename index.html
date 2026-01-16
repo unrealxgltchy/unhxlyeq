@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>DEMON-CORE // MK.XVII DSP</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=JetBrains+Mono:wght@400;800&display=swap');
+        :root { --blood: #ff0033; --void: #020202; --glow: 0 0 20px #ff0033; --safe: #00ff88; --hazard: #ffcc00; }
+        * { box-sizing: border-box; cursor: crosshair; }
+        body { background: #000; color: #eee; font-family: 'JetBrains Mono', monospace; height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+
+        #voltage-led { width: 100%; height: 12px; background: #050505; border-bottom: 1px solid #333; position: fixed; top: 0; transition: 0.02s; }
+
+        .master-rig { display: grid; grid-template-columns: 550px 350px; gap: 10px; background: #111; padding: 15px; border: 1px solid #444; box-shadow: 0 0 100px #000; position: relative; }
+        .console { background: var(--void); padding: 20px; border: 1px solid #333; }
+        
+        .label-micro { font-size: 8px; color: #666; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; display: block; }
+        
+        .eq-row { display: flex; justify-content: space-around; align-items: center; height: 150px; background: #080808; padding: 10px; border: 1px solid #222; margin-bottom: 15px; overflow: hidden; }
+        
+        .v-slider-container { width: 40px; height: 100px; display: flex; align-items: center; justify-content: center; }
+        
+        .v-slider { -webkit-appearance: none; width: 100px; height: 2px; background: #222; transform: rotate(-90deg); outline: none; margin: 0; }
+        .v-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; background: var(--blood); border: 1px solid #fff; cursor: pointer; }
+
+        .meter-box { background: #000; border: 1px solid #222; padding: 8px; margin-bottom: 10px; }
+        .bar-wrap { width: 100%; height: 8px; background: #111; border-radius: 1px; overflow: hidden; margin-top: 4px; }
+        .fill { width: 0%; height: 100%; transition: 0.05s; }
+        
+        .knob-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .module { background: #0a0a0a; border: 1px solid #222; padding: 10px; text-align: center; }
+
+        .interlock-btn { 
+            width: 100%; padding: 15px; background: var(--hazard); color: #000; font-family: 'Cinzel'; font-weight: 800; border: none; cursor: pointer; transition: 0.1s;
+            clip-path: polygon(0 0, 100% 0, 95% 100%, 5% 100%);
+        }
+        .interlock-btn.active { background: var(--blood); color: #fff; box-shadow: var(--glow); }
+
+        /* DIGITAL DISPLAY STYLING */
+        .digital-display {
+            background: #050000;
+            border: 2px solid #222;
+            padding: 10px;
+            margin-bottom: 15px;
+            font-family: 'JetBrains Mono', monospace;
+            text-transform: uppercase;
+            position: relative;
+            overflow: hidden;
+        }
+        .digital-text {
+            font-size: 14px;
+            font-weight: 800;
+            text-shadow: 0 0 5px currentColor;
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .digital-time {
+            font-size: 20px;
+            font-weight: 800;
+            margin-top: 5px;
+            display: block;
+        }
+
+        .overlay { position: absolute; inset: 0; background: #000; z-index: 100; display: flex; align-items: center; justify-content: center; border: 1px solid var(--blood); }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="voltage-led"></div>
+
+<div class="master-rig" id="rig">
+    <div class="overlay" id="overlay"><button onclick="init()" style="padding:20px; font-family:'Cinzel'; cursor:pointer;">INITIALIZE_DSP_CORE</button></div>
+
+    <div class="console">
+        <span class="label-micro">Phase-Aligned Equalization (5-CH)</span>
+        <div class="eq-row">
+            <div class="v-slider-container"><input type="range" class="v-slider" id="sub-gain" min="-24" max="24" value="12"></div>
+            <div class="v-slider-container"><input type="range" class="v-slider" id="punch-gain" min="-24" max="24" value="0"></div>
+            <div class="v-slider-container"><input type="range" class="v-slider" id="mid-gain" min="-24" max="24" value="0"></div>
+            <div class="v-slider-container"><input type="range" class="v-slider" id="vox-gain" min="-24" max="24" value="0"></div>
+            <div class="v-slider-container"><input type="range" class="v-slider" id="air-gain" min="-24" max="24" value="0"></div>
+        </div>
+
+        <button class="interlock-btn" id="play-btn" onclick="togglePlayback()">ENGAGE_INTERLOCK</button>
+        
+        <div style="display: flex; gap: 10px; margin-top:15px;">
+            <button class="interlock-btn" style="background:#222; color:#eee; padding:8px; font-size:10px; flex: 2;" onclick="document.getElementById('file-in').click()">LOAD_SOURCE</button>
+            <button class="interlock-btn" style="background:#400; color:#fff; padding:8px; font-size:10px; flex: 1;" onclick="resetCore()">PURGE_CORE</button>
+            <input type="file" id="file-in" style="display:none">
+        </div>
+    </div>
+
+    <div class="console" style="border-left:none;">
+        <span class="label-micro">Core Telemetry</span>
+        <div class="digital-display" id="telemetry-display">
+            <span class="digital-text" id="song-name" style="color: var(--hazard)">NO_DATA_LOADED</span>
+            <span class="digital-time" id="song-time" style="color: var(--blood)">00:00.00</span>
+        </div>
+
+        <span class="label-micro" style="color:var(--blood)">Excursion_Control (RMS)</span>
+        <div class="meter-box">
+            <div class="bar-wrap"><div id="rms-fill" class="fill" style="background:var(--blood)"></div></div>
+            <span class="label-micro" style="color:var(--safe); margin-top:10px;">Crest_Factor_Safety</span>
+            <div class="bar-wrap"><div id="crest-fill" class="fill" style="background:var(--safe)"></div></div>
+        </div>
+
+        <div class="knob-grid">
+            <div class="module">
+                <span class="label-micro">Sub_Synth</span>
+                <input type="range" id="synth-lv" style="width:100%" min="0" max="1" step="0.01" value="0.3">
+            </div>
+            <div class="module">
+                <span class="label-micro">Transient_Punch</span>
+                <input type="range" id="punch-lv" style="width:100%" min="0" max="2" step="0.1" value="1">
+            </div>
+        </div>
+
+        <div class="module" style="margin-top:10px; text-align:left; font-size:9px; color:#555;">
+            SUB_STABILIZER: ACTIVE (40Hz Hard-Limit)<br>
+            PHASE_REINFORCE: ENABLED<br>
+            EXCITER: ADAPTIVE_THRESHOLD
+        </div>
+    </div>
+</div>
+
+<script>
+let aCtx, source, audioBuffer, isPlaying = false;
+let startTime = 0, pausedAt = 0;
+let masterGain, analyzer, subSynth, mainDrive;
+let subLimiter;
+let eqSub, eqPunch, eqMid, eqVox, eqAir;
+
+async function init() {
+    document.getElementById('overlay').classList.add('hidden');
+    aCtx = new AudioContext();
+    analyzer = aCtx.createAnalyser();
+    mainDrive = aCtx.createGain();
+    
+    subSynth = aCtx.createOscillator();
+    subSynth.type = 'sine';
+    let synthGain = aCtx.createGain();
+    synthGain.gain.value = 0;
+    subSynth.start();
+
+    eqSub = aCtx.createBiquadFilter(); eqSub.type = "lowshelf"; eqSub.frequency.value = 80;
+    eqPunch = aCtx.createBiquadFilter(); eqPunch.type = "peaking"; eqPunch.frequency.value = 200;
+    eqMid = aCtx.createBiquadFilter(); eqMid.type = "peaking"; eqMid.frequency.value = 1000;
+    eqVox = aCtx.createBiquadFilter(); eqVox.type = "peaking"; eqVox.frequency.value = 3500;
+    eqAir = aCtx.createBiquadFilter(); eqAir.type = "highshelf"; eqAir.frequency.value = 10000;
+
+    const updateEQ = () => {
+        eqSub.gain.value = document.getElementById('sub-gain').value;
+        eqPunch.gain.value = document.getElementById('punch-gain').value;
+        eqMid.gain.value = document.getElementById('mid-gain').value;
+        eqVox.gain.value = document.getElementById('vox-gain').value;
+        eqAir.gain.value = document.getElementById('air-gain').value;
+    };
+    
+    document.querySelectorAll('.v-slider').forEach(s => s.oninput = updateEQ);
+    updateEQ();
+
+    subLimiter = aCtx.createDynamicsCompressor();
+    subLimiter.threshold.value = -20;
+    subLimiter.ratio.value = 20; 
+    subLimiter.attack.value = 0.002;
+
+    mainDrive.connect(eqSub);
+    eqSub.connect(eqPunch);
+    eqPunch.connect(eqMid);
+    eqMid.connect(eqVox);
+    eqVox.connect(eqAir);
+    eqAir.connect(subLimiter);
+    subLimiter.connect(analyzer);
+    
+    subSynth.connect(synthGain);
+    synthGain.connect(subLimiter);
+
+    analyzer.connect(aCtx.destination);
+    render();
+}
+
+function togglePlayback() {
+    if (!audioBuffer) return alert("NO_FUEL");
+    const btn = document.getElementById('play-btn');
+    if (isPlaying) {
+        source.stop();
+        pausedAt = aCtx.currentTime - startTime;
+        btn.innerText = "ENGAGE_INTERLOCK";
+        btn.classList.remove('active');
+        isPlaying = false;
+    } else {
+        source = aCtx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.loop = true;
+        source.connect(mainDrive);
+        
+        // Start from last paused position
+        startTime = aCtx.currentTime - (pausedAt % audioBuffer.duration);
+        source.start(0, pausedAt % audioBuffer.duration);
+        
+        btn.innerText = "HALT_REACTION";
+        btn.classList.add('active');
+        isPlaying = true;
+    }
+}
+
+function resetCore() {
+    if (isPlaying) togglePlayback();
+    audioBuffer = null;
+    pausedAt = 0;
+    startTime = 0;
+    document.getElementById('song-name').innerText = "NO_DATA_LOADED";
+    document.getElementById('song-time').innerText = "00:00.00";
+    document.getElementById('file-in').value = "";
+}
+
+document.getElementById('file-in').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        document.getElementById('song-name').innerText = file.name;
+        audioBuffer = await aCtx.decodeAudioData(await file.arrayBuffer());
+        pausedAt = 0; // Reset time for new file
+    }
+};
+
+function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = (seconds % 60).toFixed(2);
+    return `${mins.toString().padStart(2, '0')}:${secs.padStart(5, '0')}`;
+}
+
+function render() {
+    requestAnimationFrame(render);
+    if (!analyzer) return;
+
+    // Update Digital Display
+    if (isPlaying) {
+        let currentPos = (aCtx.currentTime - startTime) % audioBuffer.duration;
+        document.getElementById('song-time').innerText = formatTime(currentPos);
+    }
+
+    let data = new Uint8Array(analyzer.frequencyBinCount);
+    analyzer.getByteFrequencyData(data);
+
+    let lowEnergy = data[2] / 255;
+    let sum = 0;
+    for(let i=0; i<10; i++) sum += data[i];
+    let rms = sum / 10 / 255;
+    let peak = Math.max(...data.slice(0, 10)) / 255;
+    let crestFactor = peak - rms;
+
+    document.getElementById('rms-fill').style.width = (rms * 100) + "%";
+    document.getElementById('crest-fill').style.width = (crestFactor * 200) + "%";
+
+    const led = document.getElementById('voltage-led');
+    let r = rms * 255;
+    let g = crestFactor * 500; 
+    let b = data[100] / 2;     
+    led.style.background = `rgb(${r}, ${g}, ${b})`;
+    led.style.boxShadow = `0 5px ${rms * 30}px rgb(${r}, ${g}, ${b})`;
+
+    // RGB Flickering for display based on frequencies
+    const display = document.getElementById('telemetry-display');
+    display.style.borderColor = `rgb(${data[5]}, ${data[50]}, ${data[100]})`;
+
+    if (rms > 0.7) {
+        let s = (rms - 0.7) * 40;
+        document.getElementById('rig').style.transform = `translate(${Math.random()*s-s/2}px, ${Math.random()*s-s/2}px)`;
+    } else {
+        document.getElementById('rig').style.transform = `translate(0,0)`;
+    }
+}
+</script>
+</body>
+</html>
