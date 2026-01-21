@@ -2,25 +2,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>DEMON-CORE // MK.XVII DSP</title>
+    <title>DEMON-CORE // MK.XVII DSP + CAPTURE</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=JetBrains+Mono:wght@400;800&display=swap');
         :root { --blood: #ff0033; --void: #020202; --glow: 0 0 20px #ff0033; --safe: #00ff88; --hazard: #ffcc00; }
         * { box-sizing: border-box; cursor: crosshair; }
         body { background: #000; color: #eee; font-family: 'JetBrains Mono', monospace; height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 
-        #voltage-led { width: 100%; height: 12px; background: #050505; border-bottom: 1px solid #333; position: fixed; top: 0; transition: 0.02s; }
+        #voltage-led { width: 100%; height: 12px; background: #050505; border-bottom: 1px solid #333; position: fixed; top: 0; transition: 0.02s; z-index: 10; }
 
         .master-rig { display: grid; grid-template-columns: 550px 350px; gap: 10px; background: #111; padding: 15px; border: 1px solid #444; box-shadow: 0 0 100px #000; position: relative; }
         .console { background: var(--void); padding: 20px; border: 1px solid #333; }
         
         .label-micro { font-size: 8px; color: #666; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; display: block; }
         
-        .eq-row { display: flex; justify-content: space-around; align-items: center; height: 150px; background: #080808; padding: 10px; border: 1px solid #222; margin-bottom: 15px; overflow: hidden; }
+        .eq-row { display: flex; justify-content: space-around; align-items: center; height: 150px; background: #080808; padding: 10px; border: 1px solid #222; margin-bottom: 15px; }
         
         .v-slider-container { width: 40px; height: 100px; display: flex; align-items: center; justify-content: center; }
-        
-        .v-slider { -webkit-appearance: none; width: 100px; height: 2px; background: #222; transform: rotate(-90deg); outline: none; margin: 0; }
+        .v-slider { -webkit-appearance: none; width: 100px; height: 2px; background: #222; transform: rotate(-90deg); outline: none; }
         .v-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; background: var(--blood); border: 1px solid #fff; cursor: pointer; }
 
         .meter-box { background: #000; border: 1px solid #222; padding: 8px; margin-bottom: 10px; }
@@ -36,35 +35,15 @@
         }
         .interlock-btn.active { background: var(--blood); color: #fff; box-shadow: var(--glow); }
 
-        /* DIGITAL DISPLAY STYLING */
         .digital-display {
-            background: #050000;
-            border: 2px solid #222;
-            padding: 10px;
-            margin-bottom: 15px;
-            font-family: 'JetBrains Mono', monospace;
-            text-transform: uppercase;
-            position: relative;
-            overflow: hidden;
+            background: #050000; border: 2px solid #222; padding: 10px; margin-bottom: 15px; text-transform: uppercase;
+            transition: border-color 0.05s, box-shadow 0.05s;
         }
-        .digital-text {
-            font-size: 14px;
-            font-weight: 800;
-            text-shadow: 0 0 5px currentColor;
-            display: block;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .digital-time {
-            font-size: 20px;
-            font-weight: 800;
-            margin-top: 5px;
-            display: block;
-        }
+        .digital-text { font-size: 14px; font-weight: 800; text-shadow: 0 0 5px currentColor; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .digital-time { font-size: 20px; font-weight: 800; margin-top: 5px; display: block; }
 
         .overlay { position: absolute; inset: 0; background: #000; z-index: 100; display: flex; align-items: center; justify-content: center; border: 1px solid var(--blood); }
-        .hidden { display: none; }
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
@@ -88,9 +67,16 @@
         
         <div style="display: flex; gap: 10px; margin-top:15px;">
             <button class="interlock-btn" style="background:#222; color:#eee; padding:8px; font-size:10px; flex: 2;" onclick="document.getElementById('file-in').click()">LOAD_SOURCE</button>
-            <button class="interlock-btn" style="background:#400; color:#fff; padding:8px; font-size:10px; flex: 1;" onclick="resetCore()">PURGE_CORE</button>
-            <input type="file" id="file-in" style="display:none">
+            <button class="interlock-btn" style="background:#222; color:#eee; padding:8px; font-size:10px; flex: 2;" onclick="loadStreamURL()">LOAD_STREAM</button>
+            <button class="interlock-btn" style="background:#222; color:#eee; padding:8px; font-size:10px; flex: 1;" onclick="captureTab()">CAPTURE_TAB</button>
         </div>
+        
+        <div style="margin-top:10px;">
+            <button class="interlock-btn" style="background:#400; color:#fff; padding:8px; font-size:10px; width:100%;" onclick="resetCore()">PURGE_CORE</button>
+        </div>
+
+        <input type="file" id="file-in" style="display:none">
+        <audio id="stream-audio" crossorigin="anonymous" style="display:none"></audio>
     </div>
 
     <div class="console" style="border-left:none;">
@@ -110,18 +96,12 @@
         <div class="knob-grid">
             <div class="module">
                 <span class="label-micro">Sub_Synth</span>
-                <input type="range" id="synth-lv" style="width:100%" min="0" max="1" step="0.01" value="0.3">
+                <input type="range" id="synth-lv" style="width:100%" min="0" max="0.5" step="0.01" value="0">
             </div>
             <div class="module">
                 <span class="label-micro">Transient_Punch</span>
-                <input type="range" id="punch-lv" style="width:100%" min="0" max="2" step="0.1" value="1">
+                <input type="range" id="transient-lv" style="width:100%" min="1" max="8" step="0.1" value="1">
             </div>
-        </div>
-
-        <div class="module" style="margin-top:10px; text-align:left; font-size:9px; color:#555;">
-            SUB_STABILIZER: ACTIVE (40Hz Hard-Limit)<br>
-            PHASE_REINFORCE: ENABLED<br>
-            EXCITER: ADAPTIVE_THRESHOLD
         </div>
     </div>
 </div>
@@ -129,19 +109,26 @@
 <script>
 let aCtx, source, audioBuffer, isPlaying = false;
 let startTime = 0, pausedAt = 0;
-let masterGain, analyzer, subSynth, mainDrive;
-let subLimiter;
+let analyzer, mainDrive, subSynth, synthGain, transientDrive;
 let eqSub, eqPunch, eqMid, eqVox, eqAir;
+
+// For Stream/Tab
+const streamAudio = document.getElementById("stream-audio");
+let streamSource = null, tabSource = null, tabStream = null;
 
 async function init() {
     document.getElementById('overlay').classList.add('hidden');
-    aCtx = new AudioContext();
+    aCtx = new (window.AudioContext || window.webkitAudioContext)();
     analyzer = aCtx.createAnalyser();
-    mainDrive = aCtx.createGain();
+    analyzer.fftSize = 256;
     
+    mainDrive = aCtx.createGain();
+    transientDrive = aCtx.createGain(); 
+
     subSynth = aCtx.createOscillator();
     subSynth.type = 'sine';
-    let synthGain = aCtx.createGain();
+    subSynth.frequency.value = 50; 
+    synthGain = aCtx.createGain();
     synthGain.gain.value = 0;
     subSynth.start();
 
@@ -151,44 +138,87 @@ async function init() {
     eqVox = aCtx.createBiquadFilter(); eqVox.type = "peaking"; eqVox.frequency.value = 3500;
     eqAir = aCtx.createBiquadFilter(); eqAir.type = "highshelf"; eqAir.frequency.value = 10000;
 
-    const updateEQ = () => {
+    let safetyLimiter = aCtx.createDynamicsCompressor();
+    safetyLimiter.threshold.value = -12;
+    safetyLimiter.ratio.value = 20;
+
+    // Signal Path
+    mainDrive.connect(transientDrive);
+    transientDrive.connect(eqSub);
+    eqSub.connect(eqPunch);
+    eqPunch.connect(eqMid);
+    eqMid.connect(eqVox);
+    eqVox.connect(eqAir);
+    eqAir.connect(safetyLimiter);
+    
+    subSynth.connect(synthGain);
+    synthGain.connect(safetyLimiter);
+
+    safetyLimiter.connect(analyzer);
+    analyzer.connect(aCtx.destination);
+
+    const updateControls = () => {
         eqSub.gain.value = document.getElementById('sub-gain').value;
         eqPunch.gain.value = document.getElementById('punch-gain').value;
         eqMid.gain.value = document.getElementById('mid-gain').value;
         eqVox.gain.value = document.getElementById('vox-gain').value;
         eqAir.gain.value = document.getElementById('air-gain').value;
+        synthGain.gain.value = document.getElementById('synth-lv').value;
+        transientDrive.gain.value = document.getElementById('transient-lv').value;
     };
     
-    document.querySelectorAll('.v-slider').forEach(s => s.oninput = updateEQ);
-    updateEQ();
-
-    subLimiter = aCtx.createDynamicsCompressor();
-    subLimiter.threshold.value = -20;
-    subLimiter.ratio.value = 20; 
-    subLimiter.attack.value = 0.002;
-
-    mainDrive.connect(eqSub);
-    eqSub.connect(eqPunch);
-    eqPunch.connect(eqMid);
-    eqMid.connect(eqVox);
-    eqVox.connect(eqAir);
-    eqAir.connect(subLimiter);
-    subLimiter.connect(analyzer);
-    
-    subSynth.connect(synthGain);
-    synthGain.connect(subLimiter);
-
-    analyzer.connect(aCtx.destination);
+    document.querySelectorAll('input[type=range]').forEach(s => s.oninput = updateControls);
+    updateControls();
     render();
 }
 
+// CAPTURE TAB
+async function captureTab() {
+    stopAllExternal();
+    try {
+        tabStream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+        const audioOnly = new MediaStream(tabStream.getAudioTracks());
+        tabSource = aCtx.createMediaStreamSource(audioOnly);
+        tabSource.connect(mainDrive);
+        document.getElementById('song-name').innerText = "TAB_CAPTURE_ACTIVE";
+        isPlaying = true;
+    } catch(err) { console.error("Capture Failed", err); }
+}
+
+// LOAD STREAM
+function loadStreamURL() {
+    stopAllExternal();
+    const url = prompt("Enter Direct MP3/Stream URL:");
+    if(!url) return;
+    streamAudio.src = url;
+    streamSource = aCtx.createMediaElementSource(streamAudio);
+    streamSource.connect(mainDrive);
+    streamAudio.play();
+    document.getElementById('song-name').innerText = "EXTERNAL_STREAM";
+    isPlaying = true;
+}
+
+// LOCAL FILE
+document.getElementById('file-in').onchange = async (e) => {
+    stopAllExternal();
+    const file = e.target.files[0];
+    if (file) {
+        document.getElementById('song-name').innerText = file.name;
+        audioBuffer = await aCtx.decodeAudioData(await file.arrayBuffer());
+        pausedAt = 0;
+    }
+};
+
 function togglePlayback() {
-    if (!audioBuffer) return alert("NO_FUEL");
+    if (streamAudio.src) {
+        streamAudio.paused ? streamAudio.play() : streamAudio.pause();
+        return;
+    }
+    if (!audioBuffer) return;
     const btn = document.getElementById('play-btn');
     if (isPlaying) {
-        source.stop();
+        if(source) source.stop();
         pausedAt = aCtx.currentTime - startTime;
-        btn.innerText = "ENGAGE_INTERLOCK";
         btn.classList.remove('active');
         isPlaying = false;
     } else {
@@ -196,35 +226,28 @@ function togglePlayback() {
         source.buffer = audioBuffer;
         source.loop = true;
         source.connect(mainDrive);
-        
-        // Start from last paused position
         startTime = aCtx.currentTime - (pausedAt % audioBuffer.duration);
         source.start(0, pausedAt % audioBuffer.duration);
-        
-        btn.innerText = "HALT_REACTION";
         btn.classList.add('active');
         isPlaying = true;
     }
 }
 
-function resetCore() {
-    if (isPlaying) togglePlayback();
-    audioBuffer = null;
+function stopAllExternal() {
+    if(source){ try{source.stop()}catch(e){} source=null; }
+    if(streamAudio){ streamAudio.pause(); streamAudio.src=""; if(streamSource) streamSource.disconnect(); }
+    if(tabSource){ tabSource.disconnect(); tabSource=null; }
+    if(tabStream){ tabStream.getTracks().forEach(t=>t.stop()); tabStream=null; }
     pausedAt = 0;
-    startTime = 0;
-    document.getElementById('song-name').innerText = "NO_DATA_LOADED";
-    document.getElementById('song-time').innerText = "00:00.00";
-    document.getElementById('file-in').value = "";
+    isPlaying = false;
 }
 
-document.getElementById('file-in').onchange = async (e) => {
-    const file = e.target.files[0];
-    if (file) {
-        document.getElementById('song-name').innerText = file.name;
-        audioBuffer = await aCtx.decodeAudioData(await file.arrayBuffer());
-        pausedAt = 0; // Reset time for new file
-    }
-};
+function resetCore() {
+    stopAllExternal();
+    audioBuffer = null;
+    document.getElementById('song-name').innerText = "NO_DATA_LOADED";
+    document.getElementById('song-time').innerText = "00:00.00";
+}
 
 function formatTime(seconds) {
     const mins = Math.floor(seconds / 60);
@@ -236,8 +259,7 @@ function render() {
     requestAnimationFrame(render);
     if (!analyzer) return;
 
-    // Update Digital Display
-    if (isPlaying) {
+    if (isPlaying && audioBuffer) {
         let currentPos = (aCtx.currentTime - startTime) % audioBuffer.duration;
         document.getElementById('song-time').innerText = formatTime(currentPos);
     }
@@ -245,33 +267,28 @@ function render() {
     let data = new Uint8Array(analyzer.frequencyBinCount);
     analyzer.getByteFrequencyData(data);
 
-    let lowEnergy = data[2] / 255;
     let sum = 0;
-    for(let i=0; i<10; i++) sum += data[i];
-    let rms = sum / 10 / 255;
-    let peak = Math.max(...data.slice(0, 10)) / 255;
-    let crestFactor = peak - rms;
+    for(let i=0; i<12; i++) sum += data[i];
+    let rms = sum / 12 / 255;
+    let peak = Math.max(...data.slice(0, 20)) / 255;
+    let crest = Math.max(0, peak - rms);
 
     document.getElementById('rms-fill').style.width = (rms * 100) + "%";
-    document.getElementById('crest-fill').style.width = (crestFactor * 200) + "%";
+    document.getElementById('crest-fill').style.width = (crest * 200) + "%";
 
-    const led = document.getElementById('voltage-led');
-    let r = rms * 255;
-    let g = crestFactor * 500; 
-    let b = data[100] / 2;     
-    led.style.background = `rgb(${r}, ${g}, ${b})`;
-    led.style.boxShadow = `0 5px ${rms * 30}px rgb(${r}, ${g}, ${b})`;
-
-    // RGB Flickering for display based on frequencies
+    // RGB Border FX
     const display = document.getElementById('telemetry-display');
-    display.style.borderColor = `rgb(${data[5]}, ${data[50]}, ${data[100]})`;
+    const led = document.getElementById('voltage-led');
+    let r = data[2], g = data[30], b = data[80];
+    
+    display.style.borderColor = `rgb(${r}, ${g}, ${b})`;
+    display.style.boxShadow = `0 0 ${rms * 30}px rgba(${r}, ${g}, ${b}, 0.4)`;
+    led.style.background = `rgb(${r}, ${g/4}, ${b/4})`;
 
-    if (rms > 0.7) {
-        let s = (rms - 0.7) * 40;
-        document.getElementById('rig').style.transform = `translate(${Math.random()*s-s/2}px, ${Math.random()*s-s/2}px)`;
-    } else {
-        document.getElementById('rig').style.transform = `translate(0,0)`;
-    }
+    if (rms > 0.75) {
+        let shake = (rms - 0.75) * 50;
+        document.getElementById('rig').style.transform = `translate(${Math.random()*shake-shake/2}px, ${Math.random()*shake-shake/2}px)`;
+    } else { document.getElementById('rig').style.transform = `translate(0,0)`; }
 }
 </script>
 </body>
